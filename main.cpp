@@ -4,53 +4,46 @@
 const int SCREEN_WIDTH = 640;
 const int SCREEN_HEIGHT = 480;
 
-//The window we'll be rendering to
 SDL_Window* gWindow = NULL;
-    
-//The surface contained by the window
 SDL_Surface* gScreenSurface = NULL;
+SDL_Surface* gBingusPic = NULL;
+SDL_Renderer* gRenderer = NULL;
 
-//The image we will load and show on the screen
-SDL_Surface* gHelloWorld = NULL;
 
-//Starts up SDL and creates window
 bool init();
-
-//Loads media
 bool loadMedia();
-
-//Frees media and shuts down SDL
 void close();
 
 
 bool init()
 {
-    //Initialization flag
-    bool success = true;
-
     //Initialize SDL
     if(SDL_Init(SDL_INIT_VIDEO) < 0)
     {
         printf("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
-        success = false;
-    }
-    else
-    {
-        //Create window
-        gWindow = SDL_CreateWindow("SDL Boids", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_WINDOW_SHOWN);
-        if(gWindow == NULL)
-        {
-            printf("Window could not be created. SDL_Error: %s\n", SDL_GetError());
-            success = false;
-        }
-        else
-        {
-            //Get window surface
-            gScreenSurface = SDL_GetWindowSurface(gWindow);
-        }
+        return false;
     }
 
-    return success;
+    //Create window
+    gWindow = SDL_CreateWindow("SDL Boids", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_WINDOW_SHOWN);
+    if(gWindow == NULL)
+    {
+        printf("Window could not be created. SDL_Error: %s\n", SDL_GetError());
+        return false;
+    }
+
+    //Create renderer for window
+    gRenderer = SDL_CreateRenderer(gWindow, -1, SDL_RENDERER_ACCELERATED);
+    if(gRenderer == NULL)
+    {
+        printf("Renderer could not be created. SDL Error: %s\n", SDL_GetError());
+        return false;
+    }
+
+    //Get window surface
+    gScreenSurface = SDL_GetWindowSurface(gWindow);
+
+    return true;
 }
 
 bool loadMedia()
@@ -58,13 +51,8 @@ bool loadMedia()
     //Loading success flag
     bool success = true;
 
-    //Fill the surface white
-    SDL_FillRect(gScreenSurface, NULL, SDL_MapRGB(gScreenSurface->format, 0x00, 0x00, 0x00));
-
-    //Load splash image
-    gHelloWorld = SDL_LoadBMP("../bingus.bmp");
-
-    if(gHelloWorld == NULL)
+    gBingusPic = SDL_LoadBMP("../bingus.bmp");
+    if(gBingusPic == NULL)
     {
         printf("Unable to load image %s! SDL Error: %s\n", "../bingus.bmp", SDL_GetError());
         success = false;
@@ -76,11 +64,13 @@ bool loadMedia()
 void close()
 {
     //Deallocate surface
-    SDL_FreeSurface(gHelloWorld);
-    gHelloWorld = NULL;
+    SDL_FreeSurface(gBingusPic);
+    gBingusPic = NULL;
 
     //Destroy window
+    SDL_DestroyRenderer(gRenderer);
     SDL_DestroyWindow(gWindow);
+    gRenderer = NULL;
     gWindow = NULL;
 
     //Quit SDL subsystems
@@ -90,41 +80,60 @@ void close()
 
 int main(int argc, char* argv[])
 {
-    //Initialize SDL --> You can't call any SDL functions without initializing SDL first.
     if(!init())
     {
         printf("Failed to initialize.\n");
+        return 1;
     }
-    else
+
+    if(!loadMedia())
     {
-        //Load media
-        if( !loadMedia() )
-        {
-            printf( "Failed to load media!\n" );
-        }
-        else
-        {
-            //Apply the image
-            SDL_BlitSurface( gHelloWorld, NULL, gScreenSurface, NULL );
+        printf("Failed to load media!\n");
+        return 1;
+    }
+    SDL_Texture* bingusTexture = SDL_CreateTextureFromSurface(gRenderer, gBingusPic);
+    if (bingusTexture == NULL) 
+    {
+        printf("Unable to create texture: %s\n", SDL_GetError());
+    }
 
-            //Update the surface
-            SDL_UpdateWindowSurface(gWindow);
+    //SDL_SetRenderDrawColor(gRenderer, 0xFF, 0xFF, 0xFF, 0xFF);
+    SDL_RenderClear(gRenderer);
 
-            //Hack to get window to stay up
-            SDL_Event event; 
-            bool quit = false; 
-            
-            while(quit == false)
-            { 
-                while(SDL_PollEvent(&event))
-                { 
-                    if(event.type == SDL_QUIT) 
-                    {
-                        quit = true;   
-                    } 
-                } 
+    SDL_RenderCopy(gRenderer, bingusTexture, NULL, NULL);
+    
+    //Render red filled quad
+    SDL_Rect fillRect = {SCREEN_WIDTH / 4, SCREEN_HEIGHT / 4, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2};
+    SDL_SetRenderDrawColor(gRenderer, 0xFF, 0x00, 0x00, 0xFF);        
+    SDL_RenderFillRect(gRenderer, &fillRect);
+
+    //Draw blue horizontal line
+    SDL_SetRenderDrawColor(gRenderer, 0x00, 0x00, 0xFF, 0xFF);        
+    SDL_RenderDrawLine(gRenderer, 0, SCREEN_HEIGHT / 2, SCREEN_WIDTH, SCREEN_HEIGHT / 2);
+    
+    //Draw vertical line of yellow dots
+    SDL_SetRenderDrawColor(gRenderer, 0xFF, 0xFF, 0x00, 0xFF);
+    for(int i = 0; i < SCREEN_HEIGHT; i += 4)
+    {
+        SDL_RenderDrawPoint(gRenderer, SCREEN_WIDTH / 2, i);
+    }
+
+    //Update screen
+    SDL_RenderPresent(gRenderer);
+    
+    //Hack to get window to stay up
+    SDL_Event event; 
+    bool quit = false; 
+    
+    while(!quit)
+    { 
+        while(SDL_PollEvent(&event) != 0)
+        { 
+            if(event.type == SDL_QUIT) 
+            {
+                quit = true;   
             } 
-        }
+        } 
     }
 
     //Free resources and close SDL
